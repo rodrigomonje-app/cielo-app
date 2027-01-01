@@ -5,6 +5,7 @@ const ICONO = {
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
   noche: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
   capas: '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+  camara: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
   rojo: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
@@ -62,11 +63,13 @@ const lactea = (() => {
 const guardado = (() => { try { return JSON.parse(localStorage.cielo) || {}; } catch { return {}; } })();
 const LUGARES = [['San José de Maipo', -33.64, -70.35], ['Santiago', -33.45, -70.66], ['San Pedro de Atacama', -22.91, -68.2], ['Valle del Elqui', -30.03, -70.52], ['La Serena', -29.9, -71.25], ['Concepción', -36.83, -73.05], ['Pucón', -39.28, -71.95], ['Coyhaique', -45.57, -72.07], ['Torres del Paine', -51, -73.1], ['Punta Arenas', -53.16, -70.91], ['Rapa Nui', -27.15, -109.43]].map(([nombre, lat, lon]) => ({ nombre, lat, lon }));
 let lugar = guardado.lugar || LUGARES[1];
-const capas = { lineas: true, nombres: true, lactea: true, atmosfera: true, ...guardado.capas };
-const guardar = () => { try { localStorage.cielo = JSON.stringify({ lugar, capas }); } catch { /* modo privado */ } };
+const capas = { lineas: true, nombres: true, lactea: true, atmosfera: true, caminos: true, ...guardado.capas };
+let lente = guardado.lente || 1;                           // ajuste del aumento de la camara, a mano
+const guardar = () => { try { localStorage.cielo = JSON.stringify({ lugar, capas, lente }); } catch { /* modo privado */ } };
 let vivo = true, base = Date.now(), t = base;              // vivo: el cielo sigue al reloj
 const vista = { az: 0, alt: 27, fov: 85 };
 let sensor = null, giroBrujula = 0;                        // base de vectores del teléfono y corrección a mano
+let conCamara = false;
 let elegido = null, hoja = null, marcas = [], sucio = true;
 
 const hora = x => x === undefined ? 'no hay' : new Date(x).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -90,29 +93,49 @@ function calcular() {
   for (const c of profundos) c.h = mat(M, c.j);
   for (const c of lactea) c.h = mat(M, c.j);
   for (const l of LLUVIAS) { const p = pico(l, t); l.activa = Math.abs(p - t) < l.dias / 3 * DIA || Math.abs(p - 365.25 * DIA - t) < l.dias / 3 * DIA; l.h = direccion(l, t, lugar); }
+  trazarCaminos();
   poloSur.h = direccion(poloSur, t, lugar); sol.h = cielo.sol; luna.h = cielo.luna;
   sucio = true;
 }
 
+/** Por dónde pasan el Sol y la Luna mientras están sobre el horizonte: el tramo en curso o el próximo. */
+let caminos = [], claveCaminos;
+function trazarCaminos() {
+  const clave = [lugar.lat, lugar.lon, Math.floor(t / 6e5), capas.caminos].join(); if (clave === claveCaminos) return;
+  claveCaminos = clave; caminos = !capas.caminos ? [] : [sol, luna].map(o => {
+    const f = s => altura(o, s, lugar) - umbral(o), c = cruces(f, t - DIA, t + 2 * DIA, HORA / 2), arriba = f(t) >= 0;
+    const a = arriba ? c.findLast(k => k.sube && k.t <= t)?.t ?? t - DIA / 2 : c.find(k => k.sube && k.t > t)?.t; if (!a) return { o, puntos: [] };
+    const b = c.find(k => !k.sube && k.t > Math.max(a, t))?.t ?? a + DIA, puntos = [], paso = 6e5;
+    for (let s = Math.ceil(a / paso) * paso; s <= b; s += paso) puntos.push({ t: s, h: direccion(o, s, lugar) });
+    return { o, puntos };
+  });
+}
+
 // ---------- Dibujo ----------
 const lienzo = $('cielo'), x = lienzo.getContext('2d');
-let W, H, esc, B, cx, cy;
+let W, H, esc, B, cx, cy, fov;
 function medir() {
   const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
   lienzo.width = W * d; lienzo.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); sucio = true;
 }
-function camara() {
+function encuadre() {
   const p = $('panel').getBoundingClientRect(), ancho = W >= 800;
   cx = ancho ? (p.right + W) / 2 : W / 2; cy = ancho ? H / 2 : Math.max(H * .28, (p.top + 60) / 2); // centro del cielo libre
-  esc = Math.min(W, H) / 2 / (2 * Math.tan(vista.fov * G / 4));
+  const v = $('video');
+  if (conCamara && v.videoWidth) {
+    // Supone 66° en el lado largo de la imagen, lo normal en la cámara principal de un teléfono; «lente» lo corrige.
+    cx = W / 2; const k = Math.max(W / v.videoWidth, H / v.videoHeight);
+    esc = Math.max(v.videoWidth, v.videoHeight) * k / 2 / Math.tan(33 * G) * lente; fov = 2 * Math.atan(Math.min(W, H) / 2 / esc) / G;
+    v.style.transform = `translateY(${cy - H / 2}px)`;
+  } else { fov = vista.fov; esc = Math.min(W, H) / 2 / (2 * Math.tan(fov * G / 4)); }
   if (sensor) { B = sensor; return; }
   const { az, alt } = vista;
   B = { r: [cos(az), -sen(az), 0], u: [-sen(az) * sen(alt), -cos(az) * sen(alt), cos(alt)], f: [sen(az) * cos(alt), cos(az) * cos(alt), sen(alt)] };
 }
-/** Proyección estereográfica: [x, y] en pantalla o null si queda detrás. */
+/** [x, y] en pantalla o null si queda detrás. Mapa: proyección estereográfica. Cámara: la de un lente. */
 function pos(v) {
-  const z = punto(v, B.f); if (z < -.6) return null;
-  const k = 2 * esc / (1 + z); return [cx + punto(v, B.r) * k, cy - punto(v, B.u) * k];
+  const z = punto(v, B.f); if (z < (conCamara ? .1 : -.6)) return null;
+  const k = conCamara ? esc / z : 2 * esc / (1 + z); return [cx + punto(v, B.r) * k, cy - punto(v, B.u) * k];
 }
 const enPantalla = (p, m = 30) => p && p[0] > -m && p[0] < W + m && p[1] > -m && p[1] < H + m;
 /** Zona del cielo bajo cierta altura. Un círculo del cielo también es un círculo en esta proyección. */
@@ -151,16 +174,16 @@ function texto(s, px, py, { c = '#eef1fb', t: tam = 13, a = 1, peso = 500, centr
 }
 
 function dibujar() {
-  camara(); cajas = []; marcas = [];
-  const fondo = tono(cielo.altSol), lim = limite(), rgb = c => `rgb(${c.map(Math.round)})`, zoom = 85 / vista.fov, grados = esc * G;
+  encuadre(); cajas = []; marcas = [];
+  const fondo = tono(cielo.altSol), lim = limite(), rgb = c => `rgb(${c.map(Math.round)})`, zoom = 85 / fov, grados = esc * G;
   const claro = capas.atmosfera ? Math.max(0, Math.min(1, (cielo.altSol + 12) / 12)) : 0;
-  x.fillStyle = rgb(fondo); x.fillRect(0, 0, W, H);
+  if (conCamara) x.clearRect(0, 0, W, H); else { x.fillStyle = rgb(fondo); x.fillRect(0, 0, W, H); }
   // Resplandor cerca del horizonte
   x.fillStyle = `rgba(${[150 + 60 * claro, 165 + 20 * claro, 200].map(Math.round)},${.011 + .026 * claro})`;
-  for (const a of [26, 23, 20, 17, 14.5, 12, 10, 8, 6, 4.5, 3, 1.5]) { bajo(a); x.fill('evenodd'); }
+  if (!conCamara) for (const a of [26, 23, 20, 17, 14.5, 12, 10, 8, 6, 4.5, 3, 1.5]) { bajo(a); x.fill('evenodd'); }
 
   const noct = Math.max(0, Math.min(1, (lim - 4.5) / 2));
-  if (capas.lactea && noct) for (const m of lactea) { const p = pos(m.h); if (enPantalla(p, 90)) mancha(p, m.r * grados * 1.3, '#b9c4ee', m.a * noct); }
+  if (capas.lactea && noct && !conCamara) for (const m of lactea) { const p = pos(m.h); if (enPantalla(p, 90)) mancha(p, m.r * grados * 1.3, '#b9c4ee', m.a * noct); }
   for (const o of profundos) {
     const p = pos(o.h), a = Math.max(0, Math.min(1, lim - o.mag - .6)); if (!enPantalla(p) || !a) continue;
     mancha(p, Math.max(6, (o.radio || .7) * grados), '#c9d2ff', a * (o.radio ? .45 : .6)); marcas.push({ o, p, peso: 2 });
@@ -195,6 +218,11 @@ function dibujar() {
     if (o.id === 'saturno') { x.strokeStyle = o.color; x.lineWidth = 1.4; x.beginPath(); x.ellipse(...p, r * 2, r * .6, -.4, 0, 7); x.stroke(); }
     x.globalAlpha = 1; marcas.push({ o, p, peso: 6 }); if (o.mag < 5 || zoom > 1.6) conNombre.unshift([o, p, r, a]);
   }
+  for (const { o, puntos } of caminos) for (const k of puntos) {
+    const p = pos(k.h); if (!enPantalla(p)) continue;
+    x.fillStyle = o === sol ? '#ffd27a' : '#dfe6ff'; x.globalAlpha = k.t < t ? .3 : .75; x.beginPath(); x.arc(...p, k.t % HORA ? 1.3 : 2.6, 0, 7); x.fill(); x.globalAlpha = 1;
+    if (capas.nombres && new Date(k.t).getMinutes() === 0 && new Date(k.t).getHours() % 2 === 0) texto(hora(k.t), p[0], p[1] + 12, { t: 11, c: o === sol ? '#ffd27a' : '#dfe6ff', a: .8 });
+  }
   const ps = pos(sol.h);
   if (enPantalla(ps, 200)) { mancha(ps, Math.max(70, 9 * grados), '#fff0c0', .8); x.fillStyle = '#fffbe8'; x.beginPath(); x.arc(...ps, Math.max(13, .267 * grados), 0, 7); x.fill(); marcas.push({ o: sol, p: ps, peso: 9 }); conNombre.unshift([sol, ps, 18, 1]); }
   let pl = pos(luna.h);
@@ -216,13 +244,22 @@ function dibujar() {
   if (enPantalla(pp) && poloSur.h[2] > 0) { x.strokeStyle = '#ffd27a99'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(pp[0] - 6, pp[1]); x.lineTo(pp[0] + 6, pp[1]); x.moveTo(pp[0], pp[1] - 6); x.lineTo(pp[0], pp[1] + 6); x.stroke(); marcas.push({ o: poloSur, p: pp, peso: 1 }); if (capas.nombres) texto('Polo sur', pp[0], pp[1] + 15, { t: 12, c: '#ffdf9e', a: .8 }); }
 
   // Suelo y puntos cardinales
-  bajo(0); x.fillStyle = claro > .5 ? 'rgba(30,38,46,.86)' : 'rgba(9,11,16,.86)'; x.fill('evenodd');
+  if (conCamara) { let antes; x.beginPath(); for (let a = 0; a <= 360; a += 3) { const p = pos([sen(a), cos(a), 0]); if (p && antes) { x.moveTo(...antes); x.lineTo(...p); } antes = p; } x.strokeStyle = '#ffd27a88'; x.lineWidth = 1.5; x.stroke(); }
+  else { bajo(0); x.fillStyle = claro > .5 ? 'rgba(30,38,46,.86)' : 'rgba(9,11,16,.86)'; x.fill('evenodd'); }
   for (let a = 0; a < 360; a += 15) {
     const p = pos([sen(a), cos(a), 0]); if (!enPantalla(p)) continue;
     if (a % 45) { x.fillStyle = '#aab3cf88'; x.beginPath(); x.arc(...p, 1.5, 0, 7); x.fill(); }
     else { const n = rumbo(a); texto(a % 90 ? n : n[0].toUpperCase() + n.slice(1), p[0], p[1] + 13, { t: a % 90 ? 13 : 17, peso: a % 90 ? 500 : 700, c: a % 90 ? '#c8d0e8' : '#ffd27a', fijo: true }); }
   }
   if (elegido) senalar(elegido);
+  if (sensor) mira();
+}
+/** Mira central: nombra lo que tienes delante. */
+function mira() {
+  x.strokeStyle = '#ffffffb0'; x.lineWidth = 1.5; x.beginPath(); x.arc(cx, cy, 30, 0, 7); x.stroke();
+  let o, mejor = 30;
+  for (const k of marcas) { const d = Math.hypot(k.p[0] - cx, k.p[1] - cy) - k.peso; if (d < mejor) { mejor = d; o = k.o; } }
+  if (o) texto(o.nombre.replace(/ \(.*/, '') + (o.constelacion ? ', ' + o.constelacion.nombre : ''), cx, cy - 44, { t: 16, peso: 650, c: '#ffd27a', fijo: true });
 }
 
 function pintarLuna(p, r, claro, fondo) {
@@ -252,7 +289,7 @@ function cuadro() { if (sucio) { sucio = false; dibujar(); } requestAnimationFra
 
 // ---------- Mirar: dedos, ratón, teclado ----------
 const dedos = new Map(); let movido = 0, pinza = 0;
-const acercar = k => { vista.fov = Math.max(12, Math.min(150, vista.fov * k)); sucio = true; };
+const acercar = k => { if (conCamara) { lente = Math.max(.6, Math.min(1.8, lente / k)); guardar(); } else vista.fov = Math.max(12, Math.min(150, vista.fov * k)); sucio = true; };
 function mover(dx, dy) {
   const g = 1 / (esc * G);
   if (sensor) giroBrujula -= dx * g; // corrige la brújula
@@ -299,7 +336,7 @@ function girar(e) {
     if (iosGiro === null || Math.abs(e.beta) < 40) iosGiro = vuelta(360 - e.webkitCompassHeading - e.alpha);
     a += iosGiro;
   } else if (!e.absolute) return;
-  if (!llego) { llego = true; aviso('Si el cielo no calza con lo que ves, arrástralo de lado hasta que calce.', null, 9000); }
+  if (!llego) { llego = true; if (!pidiendo && ($('aviso').hidden || $('aviso').dataset.dia)) aviso('Si el cielo no calza con lo que ves, arrástralo de lado hasta que calce.', null, 9000); }
   a -= giroBrujula; const b = e.beta, c = e.gamma, o = screen.orientation?.angle ?? window.orientation ?? 0;
   const X = [cos(a) * cos(c) - sen(a) * sen(b) * sen(c), cos(c) * sen(a) + cos(a) * sen(b) * sen(c), -cos(b) * sen(c)];
   const Y = [-cos(b) * sen(a), cos(a) * cos(b), sen(b)];
@@ -323,7 +360,25 @@ async function apuntar(si) {
     removeEventListener(EVENTO, girar); bloqueo?.release(); bloqueo = null;
     if (sensor) { vista.az = azimutDe(sensor.f); vista.alt = Math.max(-60, alturaDe(sensor.f)); } sensor = null;
   }
+  if (!si) camara(false);
   apuntando = si; $('apuntar').setAttribute('aria-pressed', si); sucio = true;
+}
+
+// ---------- Cámara ----------
+let pidiendo = false;
+async function camara(si) {
+  const v = $('video'), fin = () => { v.srcObject?.getTracks().forEach(k => k.stop()); v.srcObject = null; v.hidden = true; conCamara = false; $('camara').setAttribute('aria-pressed', false); sucio = true; };
+  if (!si) return fin();
+  if (pidiendo) return; pidiendo = true;
+  try {
+    await apuntar(true); if (!apuntando) return; // sin saber hacia dónde apuntas, la cámara no sirve
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    v.srcObject = s; if (!apuntando) return fin(); // se apagó mientras pedía permiso
+    s.getTracks()[0].onended = fin; v.hidden = false; await v.play();
+    conCamara = true; $('camara').setAttribute('aria-pressed', true); sucio = true;
+    aviso('Si no calza, arrastra de lado para corregir el rumbo y separa dos dedos para corregir el tamaño.', null, 9000);
+  } catch (e) { fin(); aviso(e.name === 'NotAllowedError' ? 'Sin permiso para la cámara. El mapa del cielo sigue funcionando.' : 'No pude abrir la cámara. El mapa del cielo sigue funcionando.', null, 7000); }
+  finally { pidiendo = false; }
 }
 
 // ---------- Hojas del panel ----------
@@ -404,10 +459,10 @@ function hojaNoche() {
 
 function hojaCapas() {
   const fila = (k, n, d) => `<label class="item"><span><b>${n}</b><small>${d}</small></span><input type="checkbox" data-capa="${k}" ${capas[k] ? 'checked' : ''}></label>`;
-  abrir('capas', encabezado('Qué mostrar') + `<div class="grupo">${fila('lineas', 'Constelaciones', 'Líneas que unen las estrellas')}${fila('nombres', 'Nombres', 'Estrellas, planetas y constelaciones')}${fila('lactea', 'Vía Láctea', 'Ilustración aproximada')}${fila('atmosfera', 'Luz del día', 'Apágala para ver las estrellas también de día')}</div>
-    <p class="suave" style="margin:12px 4px 0">Estrellas y constelaciones de Trail Sense (Kyle Corry, licencia MIT). Todo se calcula en tu equipo: tu ubicación no sale de aquí.</p>`);
+  abrir('capas', encabezado('Qué mostrar') + `<div class="grupo">${fila('lineas', 'Constelaciones', 'Líneas que unen las estrellas')}${fila('nombres', 'Nombres', 'Estrellas, planetas y constelaciones')}${fila('lactea', 'Vía Láctea', 'Ilustración aproximada')}${fila('caminos', 'Recorrido del Sol y la Luna', 'Por dónde pasan y a qué hora')}${fila('atmosfera', 'Luz del día', 'Apágala para ver las estrellas también de día')}</div>
+    <p class="suave" style="margin:12px 4px 0">Estrellas y constelaciones de Trail Sense (Kyle Corry, licencia MIT). Todo se calcula en tu equipo: tu ubicación y lo que ve la cámara no salen de aquí.</p>`);
 }
-$('hoja').addEventListener('change', e => { const k = e.target.dataset.capa; if (k) { capas[k] = e.target.checked; guardar(); revisarDia(); sucio = true; } });
+$('hoja').addEventListener('change', e => { const k = e.target.dataset.capa; if (k) { capas[k] = e.target.checked; guardar(); calcular(); revisarDia(); } });
 
 function hojaLugar() {
   abrir('lugar', encabezado('¿Desde dónde miras?', `${num(lugar.lat, 2)}, ${num(lugar.lon, 2)}`) + `<div class="fila" style="margin-bottom:10px"><button class="principal" type="button" data-gps>Usar mi ubicación</button></div><div class="grupo">${LUGARES.map((l, i) => `<button class="item" type="button" data-lugar="${i}"><span><b>${l.nombre}</b></span></button>`).join('')}</div>`);
@@ -445,6 +500,7 @@ function revisarDia() {
 
 // ---------- Arranque ----------
 $('apuntar').innerHTML = icono('apuntar') + 'Apuntar'; $('buscar').innerHTML = icono('buscar') + 'Buscar'; $('noche').innerHTML = icono('noche') + 'Esta noche'; $('capas').innerHTML = icono('capas') + 'Mostrar';
+$('camara').innerHTML = icono('camara'); $('camara').onclick = () => camara(!conCamara); $('video').onresize = () => sucio = true;
 $('rojo').innerHTML = icono('rojo'); $('lugar').textContent = lugar.nombre;
 $('apuntar').onclick = () => apuntar(!apuntando);
 for (const [b, f] of [['buscar', hojaBuscar], ['noche', hojaNoche], ['capas', hojaCapas], ['lugar', hojaLugar]]) $(b).onclick = () => { if (hoja === b) cerrar(); else { elegido = null; f(); } };

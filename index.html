@@ -12,10 +12,12 @@
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
+<video id="video" playsinline muted hidden></video>
 <canvas id="cielo" tabindex="0" aria-label="Mapa del cielo. Flechas para mirar alrededor, más y menos para acercar."></canvas>
 
 <header>
   <button id="lugar" class="vidrio" type="button"></button>
+  <button id="camara" class="vidrio redondo" type="button" aria-label="Ver con la cámara" aria-pressed="false"></button>
   <button id="rojo" class="vidrio redondo" type="button" aria-label="Luz roja, para no perder la vista nocturna" aria-pressed="false"></button>
 </header>
 <button id="aviso" class="vidrio" type="button" hidden></button>

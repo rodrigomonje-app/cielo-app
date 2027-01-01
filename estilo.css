@@ -6,6 +6,7 @@ html, body { height: 100%; margin: 0; }
 body { font: 16px/1.35 system-ui, sans-serif; color: var(--texto); background: #060916; overflow: hidden; }
 [hidden] { display: none !important; }
 #cielo { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+#video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.85); }
 #cielo:active { cursor: grabbing; }
 .vidrio { background: var(--vidrio); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: 0 4px 22px #0006; }
 button { font: inherit; font-weight: 600; color: var(--texto); background: var(--grupo); border: 0; border-radius: 22px; min-height: 44px; padding: 8px 16px; cursor: pointer; }
@@ -19,6 +20,9 @@ button.vidrio { background: var(--vidrio); }
 header { position: fixed; z-index: 2; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
 header > * { pointer-events: auto; }
 #lugar { font-size: 15px; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#lugar { margin-right: auto; }
+#camara { color: var(--acento); }
+#camara[aria-pressed=true] { background: var(--acento); color: var(--sobre); }
 #rojo { color: #ff6a5e; }
 #rojo[aria-pressed=true] { background: #ff6a5e; color: #200; }
 #aviso { position: fixed; z-index: 2; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 56px); transform: translateX(-50%); width: max-content; max-width: min(420px, 92vw); font-size: 15px; font-weight: 500; }

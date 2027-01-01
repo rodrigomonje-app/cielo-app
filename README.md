@@ -1,6 +1,6 @@
 # Cielo
 
-App web para saber qué hay en el cielo: apuntas el teléfono, o arrastras el cielo con el dedo, y muestra estrellas, constelaciones, planetas, Luna, Sol, lluvias de estrellas y eclipses. Funciona sin señal y nada sale de tu equipo.
+App web para saber qué hay en el cielo: apuntas el teléfono, o arrastras el cielo con el dedo, y muestra estrellas, constelaciones, planetas, Luna, Sol, lluvias de estrellas y eclipses. También puede mostrarlo sobre la cámara. Funciona sin señal y nada sale de tu equipo: la imagen de la cámara no se graba ni se envía.
 
 **Límites:** trae las 728 estrellas del catálogo de Trail Sense, las más notorias, no todas las que se ven en un cielo muy oscuro. La Vía Láctea es una ilustración. No muestra satélites. La precisión de «Apuntar» depende de la brújula del teléfono. «Apuntar» y el uso sin señal necesitan que la app se abra desde una dirección https.
 

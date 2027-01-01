@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta name="theme-color" content="#060916">
+<meta name="description" content="Apunta el teléfono al cielo y mira qué estrella, planeta o constelación tienes delante. Funciona sin señal.">
+<title>Cielo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<canvas id="cielo" tabindex="0" aria-label="Mapa del cielo. Flechas para mirar alrededor, más y menos para acercar."></canvas>
+
+<header>
+  <button id="lugar" class="vidrio" type="button"></button>
+  <button id="rojo" class="vidrio redondo" type="button" aria-label="Luz roja, para no perder la vista nocturna" aria-pressed="false"></button>
+</header>
+<button id="aviso" class="vidrio" type="button" hidden></button>
+
+<main id="panel" class="vidrio">
+  <section id="hoja" aria-live="polite" hidden></section>
+  <div id="tiempo">
+    <input id="fecha" type="datetime-local" aria-label="Fecha y hora del cielo">
+    <button id="ahora" type="button">Ahora</button>
+    <input id="horas" type="range" min="-720" max="720" step="5" value="0" aria-label="Adelantar o atrasar la hora">
+  </div>
+  <nav>
+    <button id="apuntar" type="button" aria-pressed="false"></button>
+    <button id="buscar" type="button" aria-expanded="false"></button>
+    <button id="noche" type="button" aria-expanded="false"></button>
+    <button id="capas" type="button" aria-expanded="false"></button>
+  </nav>
+</main>
+<div id="filtro" hidden></div>
+
+<script defer src="datos.js"></script>
+<script defer src="astro.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>

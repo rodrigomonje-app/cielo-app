@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es-CL"><meta charset="utf-8"><title>Pruebas de Cielo</title>
+<style>body{font:15px system-ui;margin:24px;max-width:900px}li{margin:4px 0}.mal{color:#b00020;font-weight:700}</style>
+<h1 id="total"></h1><ol id="lista"></ol>
+<script src="datos.js"></script><script src="astro.js"></script>
+<script>
+let malas = 0;
+function prueba(nombre, f) {
+  let r, ok = false; try { r = f(); ok = r[0]; } catch (e) { r = [0, e.stack]; }
+  if (!ok) malas++;
+  const li = document.createElement('li'); li.textContent = (ok ? 'Bien: ' : 'MAL: ') + nombre + ' (' + r[1] + ')'; if (!ok) li.className = 'mal';
+  document.getElementById('lista').append(li);
+}
+const cerca = (a, b, tol) => [Math.abs(a - b) <= tol, `${+a.toFixed(4)}, esperado ${b} ± ${tol}`];
+const U = s => Date.parse(s + 'Z'), STGO = { lat: -33.45, lon: -70.66 };
+const fecha = (e, k, s, min) => [!!e && Math.abs(e[k] - U(s)) <= min * 6e4, e ? new Date(e[k]).toISOString() + ', esperado ' + s + ` ± ${min} min` : 'no encontrado'];
+const estrella = n => { const e = ESTRELLAS.find(x => x[1] === n); return { ra: e[2], dec: e[3] }; };
+
+// Valores publicados: Meeus, ejemplo 47.a y 25.a (hora atómica; se descuentan los 69 s que suma siglos())
+const ej = U('1992-04-12T00:00:00') - 69000;
+prueba('Longitud de la Luna', () => cerca(lunaEcl(ej).lon, 133.1627, .01));
+prueba('Latitud de la Luna', () => cerca(lunaEcl(ej).lat, -3.2291, .01));
+prueba('Distancia de la Luna', () => cerca(lunaEcl(ej).d, 368409.7, 60));
+prueba('Longitud del Sol', () => cerca(solEcl(U('1992-10-13T00:00:00') - 69000).lon, 199.9090, .005));
+// Hechos conocidos
+prueba('Gran conjunción Júpiter-Saturno, 21-12-2020', () => cerca(separacion(planeta('jupiter', U('2020-12-21T18:20')).v, planeta('saturno', U('2020-12-21T18:20')).v), .1, .1));
+prueba('Tránsito de Venus ante el Sol, 6-6-2012', () => cerca(separacion(planeta('venus', U('2012-06-06T01:30')).v, ecuatorial(SOL, U('2012-06-06T01:30')).v), .154, .04));
+prueba('Tránsito de Mercurio, 11-11-2019', () => cerca(separacion(planeta('mercurio', U('2019-11-11T15:20')).v, ecuatorial(SOL, U('2019-11-11T15:20')).v), .021, .04));
+prueba('Marte en oposición, 16-1-2025', () => { const s = separacion(planeta('marte', U('2025-01-16T02:30')).v, ecuatorial(SOL, U('2025-01-16T02:30')).v); return [s > 175, s.toFixed(2) + '° del Sol']; });
+prueba('Brillo de Venus en su máximo de febrero 2025', () => cerca(planeta('venus', U('2025-02-16T00:00')).mag, -4.7, .3));
+prueba('Luna llena del 13-1-2025 22:27 UT', () => fecha({ t: proximaFase(180, U('2025-01-02T00:00')) }, 't', '2025-01-13T22:27', 5));
+prueba('Solsticio de diciembre 2026, 21 a las 20:50 UT', () => cerca(solEcl(U('2026-12-21T20:50')).lon, 270, .01));
+// Eclipses (catálogos NASA)
+prueba('Eclipse solar total en La Serena, 2-7-2019 20:39 UT', () => fecha(eclipseSolar(U('2019-06-01T00:00'), { lat: -29.9, lon: -71.25 }), 'max', '2019-07-02T20:39', 3));
+prueba('...y fue total', () => { const e = eclipseSolar(U('2019-06-01T00:00'), { lat: -29.9, lon: -71.25 }); return [e.tapado === 1, e.tapado]; });
+prueba('Próximo eclipse solar en Santiago: 6-2-2027', () => { const e = eclipseSolar(U('2027-01-01T00:00'), STGO); return [new Date(e.max).toISOString().startsWith('2027-02-06') && e.tapado > .5 && e.tapado < .95, new Date(e.max).toISOString() + ' tapado ' + e.tapado.toFixed(3)]; });
+prueba('Eclipse lunar total, 14-3-2025 06:59 UT', () => fecha(eclipseLunar(U('2025-03-01T00:00'), STGO), 'max', '2025-03-14T06:59', 4));
+prueba('...magnitud 1,18', () => cerca(eclipseLunar(U('2025-03-01T00:00'), STGO).magnitud, 1.18, .03));
+prueba('2027 no tiene eclipses lunares de sombra', () => { const e = eclipseLunar(U('2027-01-01T00:00'), { lat: 0, lon: 0 }); return [e.max > U('2028-01-01T00:00'), new Date(e.max).toISOString()]; });
+prueba('El mismo eclipse es anular cerca de Coyhaique', () => { const m = [-43, -44, -45, -46, -47].map(lat => eclipseSolar(U('2027-01-01T00:00'), { lat, lon: -72.07 }).tapado); return [Math.max(...m) > .84 && Math.max(...m) < .9, m.map(x => x.toFixed(3)).join(', ')]; });
+// Lugar y hora
+prueba('Polaris a la altura de la latitud norte', () => cerca(altura(estrella('Polaris'), U('2027-01-01T03:00'), { lat: 45, lon: 0 }), 45, .8));
+prueba('Acrux nunca se pone en Punta Arenas', () => { const p = paso(estrella('Acrux'), U('2027-01-01T00:00'), { lat: -53.16, lon: -70.9 }); return [!p.sePone && p.alto.y > 30, 'altura máxima ' + p.alto.y.toFixed(1)]; });
+prueba('Polaris nunca sale en Santiago', () => { const p = paso(estrella('Polaris'), U('2027-01-01T00:00'), STGO); return [!p.sale && p.alto.y < 0, p.alto.y.toFixed(1)]; });
+prueba('Orión cruza el norte en Santiago', () => { const o = estrella('Alnilam'), p = paso(o, U('2027-01-01T20:00'), STGO), az = azimutDe(direccion(o, p.alto.t, STGO)); return [(az < 1 || az > 359) && Math.abs(p.alto.y - 57.75) < .3, 'azimut ' + az.toFixed(2) + ', altura ' + p.alto.y.toFixed(2)]; });
+prueba('Puesta de sol en Santiago, 1-1-2027, cerca de 20:55', () => fecha(noche(U('2027-01-01T15:00'), STGO), 'puesta', '2027-01-01T23:55', 3));
+prueba('De madrugada, la noche es la que está en curso', () => { const t = U('2027-01-02T06:00'), n = noche(t, STGO); return [n.puesta < t && n.salida > t, new Date(n.puesta).toISOString()]; });
+prueba('Al anochecer, también', () => { const t = U('2027-01-02T01:00'), n = noche(t, STGO); return [n.puesta < t && n.salida > t, new Date(n.puesta).toISOString()]; });
+prueba('Verano en la Antártica: no hay puesta y no falla', () => { const n = noche(U('2027-01-01T15:00'), { lat: -75, lon: -70 }); return [n.puesta === undefined, 'sin puesta']; });
+prueba('Gemínidas 2027, 14 de diciembre', () => { const d = new Date(pico(LLUVIAS[7], U('2027-01-01T00:00'))).toISOString(); return [/2027-12-1[45]/.test(d), d]; });
+prueba('Todo pico futuro cae dentro de un año', () => { const t = U('2027-01-01T00:00'), m = LLUVIAS.map(l => (pico(l, t) - t) / DIA); return [m.every(x => x >= -1.1 && x < 367), m.map(x => x.toFixed(0)).join(', ')]; });
+// Datos
+prueba('Toda línea de constelación tiene su estrella', () => { const h = new Set(ESTRELLAS.map(e => e[0])), f = CONSTELACIONES.flatMap(c => c[1].flat()).filter(x => !h.has(x)); return [!f.length, ESTRELLAS.length + ' estrellas, ' + CONSTELACIONES.length + ' constelaciones, faltan ' + f.length]; });
+prueba('Posición de Sirio en el catálogo', () => cerca(separacion(esfera(estrella('Sirius').ra, estrella('Sirius').dec), esfera(101.287, -16.716)), 0, .02));
+document.getElementById('total').textContent = malas ? malas + ' pruebas con error' : 'Todas las pruebas bien';
+</script></html>

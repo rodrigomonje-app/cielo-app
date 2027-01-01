@@ -9,6 +9,7 @@
 <title>Cielo</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono-192.png">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
@@ -25,9 +26,10 @@
 <main id="panel" class="vidrio">
   <section id="hoja" aria-live="polite" hidden></section>
   <div id="tiempo">
-    <input id="fecha" type="datetime-local" aria-label="Fecha y hora del cielo">
-    <button id="ahora" type="button">Ahora</button>
+    <div id="detalle" hidden><input id="fecha" type="datetime-local" aria-label="Fecha y hora del cielo"></div>
+    <button id="reloj" type="button" aria-expanded="false" aria-controls="detalle" title="Elegir fecha y hora"></button>
     <input id="horas" type="range" min="-720" max="720" step="5" value="0" aria-label="Adelantar o atrasar la hora">
+    <button id="ahora" type="button">Ahora</button>
   </div>
   <nav>
     <button id="apuntar" type="button" aria-pressed="false"></button>

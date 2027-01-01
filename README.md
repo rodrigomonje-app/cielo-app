@@ -4,6 +4,8 @@ App web para saber qué hay en el cielo: apuntas el teléfono, o arrastras el ci
 
 **Límites:** trae las 728 estrellas del catálogo de Trail Sense, las más notorias, no todas las que se ven en un cielo muy oscuro. La Vía Láctea es una ilustración. No muestra satélites. La precisión de «Apuntar» depende de la brújula del teléfono. «Apuntar» y el uso sin señal necesitan que la app se abra desde una dirección https.
 
+Se instala desde el menú del navegador y se actualiza sola: `publicar-senderos.ps1` pone la versión en `sw.js` y cada teléfono baja la nueva al abrir la app.
+
 Pruebas: abrir `pruebas.html` desde un servidor local (`servidor\probar-local.ps1`, luego http://localhost:8765/Cielo/pruebas.html).
 
 ## Créditos

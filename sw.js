@@ -1,10 +1,11 @@
-const APP = 'cielo-app', ARCHIVOS = ['./', 'index.html', 'estilo.css', 'datos.js', 'astro.js', 'app.js', 'icono.svg', 'manifest.webmanifest'];
-self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
-// Primero internet, para recibir mejoras; sin señal, o si tarda más de 3 segundos, la copia guardada.
+// El publicador reemplaza la versión: al cambiar, el teléfono baja la app completa de una vez y nunca mezcla archivos viejos y nuevos.
+const VERSION = '20270101-140546', APP = 'cielo-' + VERSION;
+const ARCHIVOS = ['./', 'index.html', 'estilo.css', 'datos.js', 'astro.js', 'app.js', 'icono.svg', 'icono-192.png', 'icono-512.png', 'manifest.webmanifest'];
+self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
+// Senderos comparte este almacén: solo se borra lo de Cielo.
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('cielo-') && n !== APP).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+// Abre desde la copia guardada: al instante y sin señal.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  const red = fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); e.waitUntil(caches.open(APP).then(c => c.put(e.request, k))); } return r; });
-  e.respondWith(caches.open(APP).then(c => c.match(e.request, { ignoreSearch: true })).then(copia => copia
-    ? Promise.race([red.catch(() => copia), new Promise(r => setTimeout(r, 3000, copia))]) : red));
+  e.respondWith(caches.open(APP).then(c => c.match(e.request, { ignoreSearch: true })).then(copia => copia || fetch(e.request)));
 });

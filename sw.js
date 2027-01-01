@@ -1,5 +1,5 @@
 // El publicador reemplaza la versión: al cambiar, el teléfono baja la app completa de una vez y nunca mezcla archivos viejos y nuevos.
-const VERSION = '20270101-140546', APP = 'cielo-' + VERSION;
+const VERSION = '20270101-140758', APP = 'cielo-' + VERSION;
 const ARCHIVOS = ['./', 'index.html', 'estilo.css', 'datos.js', 'astro.js', 'app.js', 'icono.svg', 'icono-192.png', 'icono-512.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // Senderos comparte este almacén: solo se borra lo de Cielo.
